@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-opencode-usage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "See OpenCode Go's 5-hour, weekly, and monthly usage limits beside the work.",
   "keywords": [
