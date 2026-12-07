@@ -1605,9 +1605,10 @@ function mountComposerWidget(pluginId: string, signal: AbortSignal) {
     openPopover(button, true);
   }
 
-  function ensureWidget(button: HTMLElement) {
-    const parent = button.parentElement;
-    if (parent === null) return;
+  function ensureWidget(
+    parent: HTMLElement,
+    contextButton: HTMLElement | null,
+  ) {
     let widget = widgets.get(parent);
     let created = false;
     if (widget === undefined) {
@@ -1651,11 +1652,19 @@ function mountComposerWidget(pluginId: string, signal: AbortSignal) {
       });
       widget = element;
       widgets.set(parent, element);
+      created = true;
     }
-    if (button.previousElementSibling !== widget) {
-      parent.insertBefore(widget, button);
+    if (contextButton !== null) {
+      if (contextButton.previousElementSibling !== widget) {
+        parent.insertBefore(widget, contextButton);
+      }
+    } else if (
+      widget.parentElement !== parent ||
+      widget.nextElementSibling !== null
+    ) {
+      parent.append(widget);
     }
-    paint(widget);
+    if (created) paint(widget);
   }
 
   function stopPolling() {
@@ -1675,7 +1684,12 @@ function mountComposerWidget(pluginId: string, signal: AbortSignal) {
 
   function sync() {
     if (disposed) return;
-    const buttons = Array.from(
+    const footers = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "[data-follow-up-composer-footer]",
+      ),
+    );
+    const contextButtons = Array.from(
       document.querySelectorAll<HTMLElement>(
         'button[aria-label^="Context window"]',
       ),
@@ -1683,14 +1697,30 @@ function mountComposerWidget(pluginId: string, signal: AbortSignal) {
     const enabled =
       latest === null || latest.preferences.composerWidget;
     const liveParents = new Set<HTMLElement>();
+
     if (enabled) {
-      for (const button of buttons) {
-        const parent = button.parentElement;
-        if (parent === null) continue;
+      for (const footer of footers) {
+        const parent = footer.lastElementChild;
+        if (!(parent instanceof HTMLElement)) continue;
         liveParents.add(parent);
-        ensureWidget(button);
+        const contextButton =
+          Array.from(
+            parent.querySelectorAll<HTMLElement>(
+              'button[aria-label^="Context window"]',
+            ),
+          )[0] ?? null;
+        ensureWidget(parent, contextButton);
+      }
+      // Cover a composer layout that has the context ring without the
+      // usual footer wrapper.
+      for (const button of contextButtons) {
+        const parent = button.parentElement;
+        if (parent === null || liveParents.has(parent)) continue;
+        liveParents.add(parent);
+        ensureWidget(parent, button);
       }
     }
+
     for (const [parent, widget] of widgets) {
       if (!enabled || !liveParents.has(parent) || !parent.isConnected) {
         if (popoverFor === widget) closePopover();
@@ -1698,7 +1728,7 @@ function mountComposerWidget(pluginId: string, signal: AbortSignal) {
         widgets.delete(parent);
       }
     }
-    if (buttons.length === 0) stopPolling();
+    if (footers.length === 0 && contextButtons.length === 0) stopPolling();
     else startPolling();
   }
 
